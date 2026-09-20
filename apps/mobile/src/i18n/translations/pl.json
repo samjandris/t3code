@@ -6443,6 +6443,7 @@
   "72204cfcf2944f48": "Mobilna powierzchnia sterowania dla Twoich środowisk kodowania na żywo",
   "4dff75c6cde64b6e": "T3 Code, Wątki",
   "fef8fba3d31d6e90": ["Ponów wysyłanie ", ["name"]],
+  "7f6a4b0fc23e26b6": ["Kompresowanie ", ["name"], ", ", ["percent"], "%"],
   "c487d01b5d9e8bf4": ["Wysyłanie ", ["name"], ", ", ["percent"], "%"],
   "6958c12e7c5bf16f": "Ponów",
   "b7fc3c8b11777d62": ["Otwórz ", ["name"]],
@@ -12042,6 +12043,7 @@
   "fe3bfcfb45f5b2b3": "Wybierz, jak wysłać tę wiadomość",
   "67fcf7c0cfe9aba4": "Limity użycia niedostępne",
   "0d005f86cce397b6": "Ten dostawca obecnie nie zgłasza limitów.",
+  "aedcac68eab4a169": "Kompresowanie wideo",
   "a4e5eb542d6e1711": "Załączanie wklejonego tekstu",
   "84f52e0e6608a31c": ["Następne wysłanie zachowuje wszystkie ", ["tokens"], " tokenów historii"],
   "1c9e3260a1638d53": [

@@ -5858,6 +5858,7 @@
   "72204cfcf2944f48": "Mobile Steuerung für deine laufenden Coding-Umgebungen",
   "4dff75c6cde64b6e": "T3 Code, Threads",
   "fef8fba3d31d6e90": ["Hochladen von ", ["name"], " wiederholen"],
+  "7f6a4b0fc23e26b6": [["name"], " wird komprimiert, ", ["percent"], " %"],
   "c487d01b5d9e8bf4": [["name"], " wird hochgeladen, ", ["percent"], " %"],
   "6958c12e7c5bf16f": "Wiederholen",
   "b7fc3c8b11777d62": [["name"], " öffnen"],
@@ -11082,6 +11083,7 @@
   "fe3bfcfb45f5b2b3": "Wähle, wie diese Nachricht gesendet wird",
   "67fcf7c0cfe9aba4": "Nutzungslimits nicht verfügbar",
   "0d005f86cce397b6": "Dieser Anbieter meldet derzeit keine Limits.",
+  "aedcac68eab4a169": "Video wird komprimiert",
   "a4e5eb542d6e1711": "Eingefügter Text wird angehängt",
   "84f52e0e6608a31c": [
     "Beim nächsten Senden bleiben alle ",
