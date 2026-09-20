@@ -34,6 +34,8 @@ import { environmentPresentations } from "../../state/presentation";
 import { environmentSession, sessionHasScope } from "../../state/session";
 import { connectionAtomRuntime } from "../../connection/runtime";
 import { uuidv4 } from "../../lib/uuid";
+import { chatGptVoiceTranscriber } from "../dictation/chatgptVoiceTranscriber";
+import { cleanDictationTranscript } from "../dictation/chatgptDictationClient";
 import { createEnvironmentTranscriber } from "./environmentTranscriber";
 import { readVoiceGrant, writeVoiceGrant, type VoiceGrant } from "./voiceGrantStorage";
 
@@ -60,19 +62,21 @@ function cloudVoiceDestination(
 }
 
 export function chooseVoiceDestination(
-  environmentId: EnvironmentId | null,
+  environmentId: EnvironmentId | "chatgpt" | null,
   provider?: CloudSpeechProvider,
   model?: CloudSpeechModelId,
 ) {
   choiceRevision++;
   // A failed change must not leave the old destination armed in this session.
   appAtomRegistry.set(choice, null);
-  const destination: VoiceTranscriptionDestination | null =
+  const destination: VoiceGrant["destination"] | null =
     environmentId === null
       ? null
-      : provider
-        ? cloudVoiceDestination(environmentId, provider, model)
-        : { kind: "environment", environmentId };
+      : environmentId === "chatgpt"
+        ? { kind: "chatgpt" }
+        : provider
+          ? cloudVoiceDestination(environmentId, provider, model)
+          : { kind: "environment", environmentId };
   const grant: VoiceGrant | null = destination && { id: uuidv4(), destination };
   writeVoiceGrant(grant);
   appAtomRegistry.set(choice, grant);
@@ -270,6 +274,8 @@ export const voiceSpeechBenchmarksAtom = Atom.family((id: EnvironmentId) =>
 export const voiceRouteAtom = Atom.make((get) => {
   const grant = get(voiceGrantAtom);
   if (!grant) return null;
+  if (grant.destination.kind === "chatgpt")
+    return { transcriber: chatGptVoiceTranscriber, postProcess: cleanDictationTranscript };
   const cloud = grant.destination.kind === "cloud" ? grant.destination : undefined;
   const connectionAtom = (cloud ? cloudVoiceConnectionAtom : voiceConnectionAtom)(
     grant.destination.environmentId,

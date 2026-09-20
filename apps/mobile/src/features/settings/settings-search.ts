@@ -93,6 +93,8 @@ const SETTINGS_SEARCH_TERMS = {
   ],
   SettingsVoice: [
     msg("Raw audio"),
+    "ChatGPT",
+    msg({ context: "settings search keyword" })`sign in`,
     msg({ context: "settings search keyword" })`microphone`,
     msg({ context: "settings search keyword" })`dictation`,
     msg({ context: "settings search keyword" })`transcription`,

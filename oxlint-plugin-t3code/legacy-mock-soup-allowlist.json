@@ -68,6 +68,7 @@
   "apps/mobile/src/features/cloud/managedRelayLayer.test.ts",
   "apps/mobile/src/features/connection/ConnectionsNewRouteScreen.test.tsx",
   "apps/mobile/src/features/connection/devAutoConnect.test.ts",
+  "apps/mobile/src/features/dictation/chatgptDictationClient.test.ts",
   "apps/mobile/src/features/diffs/nativeReviewDiffHighlighter.test.ts",
   "apps/mobile/src/features/diffs/nativeReviewDiffSource.test.ts",
   "apps/mobile/src/features/diffs/nativeReviewDiffSurface.test.tsx",

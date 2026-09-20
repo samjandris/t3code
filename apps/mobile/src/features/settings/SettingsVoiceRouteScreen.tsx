@@ -42,6 +42,7 @@ import { ThreadSwipeable } from "../home/thread-swipe-actions";
 import { ListActionRow as SettingsActionRow } from "../../components/ui/ListActionRow";
 import { SettingsDragHandle } from "./components/SettingsDragHandle";
 import { SettingsScreen } from "./components/SettingsScreen";
+import { SettingsRow } from "./components/SettingsRow";
 import { SettingsSection } from "./components/SettingsSection";
 import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
 import {
@@ -124,7 +125,7 @@ const UNAVAILABLE_EXPLANATION =
         "Dictation on this device needs iOS 26 or later, a supported device, and a supported language. Your keyboard’s dictation is separate.",
       );
 
-function saveDestination(id: EnvironmentId | null, m: M) {
+function saveDestination(id: EnvironmentId | "chatgpt" | null, m: M) {
   try {
     chooseVoiceDestination(id);
   } catch {
@@ -193,7 +194,10 @@ function EnvironmentMethodSections({
   const gt = useGT();
   const [cloudOpen, setCloudOpen] = useState(false);
   const id = environment.environmentId;
-  const destination = grant?.destination.environmentId === id ? grant.destination : null;
+  const destination =
+    grant?.destination.kind !== "chatgpt" && grant?.destination.environmentId === id
+      ? grant.destination
+      : null;
   const cloudCapable =
     environment.serverConfig?.environment.capabilities.cloudVoiceTranscription === true ||
     destination?.kind === "cloud";
@@ -225,11 +229,11 @@ function EnvironmentMethodSections({
 function useGrantEnvironment() {
   const grant = useAtomValue(voiceGrantAtom);
   const { environments, isReady } = useEnvironments();
-  const grantEnvironment = grant
-    ? environments.find(
-        (environment) => environment.environmentId === grant.destination.environmentId,
-      )
-    : undefined;
+  const destination = grant?.destination;
+  const grantEnvironment =
+    destination && destination.kind !== "chatgpt"
+      ? environments.find((environment) => environment.environmentId === destination.environmentId)
+      : undefined;
   return { grant, environments, isReady, grantEnvironment };
 }
 
@@ -262,6 +266,12 @@ export function SettingsVoiceRouteScreen() {
             ? gt`Not available on this device`
             : gt`Ready`
       }
+    />
+  ) : destination.kind === "chatgpt" ? (
+    <SettingsRow
+      icon="person.crop.circle"
+      label={gt`ChatGPT account`}
+      onPress={() => navigation.navigate("SettingsDictation")}
     />
   ) : !hasEnvironmentVoiceCapture || !grantEnvironment ? null : destination.kind === "cloud" ? (
     <CloudVoiceStatus environment={grantEnvironment} active={destination} />
@@ -302,6 +312,24 @@ export function SettingsVoiceRouteScreen() {
               saveDestination(null, m);
             }}
           />
+          <ListChoiceRow
+            label="ChatGPT"
+            description={gt`Transcribe and clean up recordings with your ChatGPT account.`}
+            selected={grant?.destination.kind === "chatgpt" && !sheetEnvironment}
+            separated
+            onPress={() => {
+              if (grant?.destination.kind !== "chatgpt")
+                Dialog.confirm({
+                  title: gt`Use ChatGPT for dictation?`,
+                  message: gt`Finished recordings and a short excerpt of your draft will be sent to ChatGPT for transcription and cleanup. You can switch back to This device at any time.`,
+                  confirmText: gt`Use ChatGPT`,
+                  onConfirm: () => {
+                    setCloudSheet(null);
+                    saveDestination("chatgpt", m);
+                  },
+                });
+            }}
+          />
           {hasEnvironmentVoiceCapture &&
             environments.map((environment) => (
               <EnvironmentChoice
@@ -310,12 +338,12 @@ export function SettingsVoiceRouteScreen() {
                 selected={
                   sheetEnvironment
                     ? sheetEnvironment.environmentId === environment.environmentId
-                    : grant?.destination.environmentId === environment.environmentId
+                    : grantEnvironment?.environmentId === environment.environmentId
                 }
                 onCloudOnly={() => setCloudSheet(environment.environmentId)}
               />
             ))}
-          {isReady && grant && !grantEnvironment ? (
+          {isReady && destination && destination.kind !== "chatgpt" && !grantEnvironment ? (
             <ListChoiceRow
               label={gt`Previously selected environment`}
               description={gt`No longer paired`}
