@@ -1,5 +1,6 @@
 import { T, useGT, useMessages, Var } from "gt-react-native";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { isVideoCompressing } from "../../lib/composerVideo";
 import { DraftEnvironmentControl } from "./DraftEnvironmentControl";
 import { NativeScrollEdgeEffectsContext } from "../../native/NativeScrollViewMarker";
 import { DraftThreadHeader } from "./DraftThreadHeader";
@@ -615,6 +616,7 @@ export function NewTaskDraftScreen(props: {
     if (
       !selectedProject ||
       !draftKey ||
+      isVideoCompressing(draftKey) ||
       cloneBlocksStart ||
       !isIncomingShareReady ||
       isImportingShare ||

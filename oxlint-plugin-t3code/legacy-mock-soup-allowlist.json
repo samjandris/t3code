@@ -133,6 +133,7 @@
   "apps/mobile/src/lib/composerContextClipboard.test.ts",
   "apps/mobile/src/lib/composerFiles.test.ts",
   "apps/mobile/src/lib/composerImages.test.ts",
+  "apps/mobile/src/lib/composerVideo.test.ts",
   "apps/mobile/src/lib/copyTextWithHaptic.test.ts",
   "apps/mobile/src/lib/filePreview.test.ts",
   "apps/mobile/src/lib/filePreviewGallery.test.ts",

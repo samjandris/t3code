@@ -111,12 +111,14 @@ export async function pickQuestionAttachments(
     const result =
       input.kind === "files"
         ? await pickComposerFiles({
+            ownerKey: input.key,
             existingCount,
             maxBytes: input.maxUploadBytes,
             acceptSelection,
             resizeImages: input.resizeImages,
           })
         : await pickComposerMedia({
+            ownerKey: input.key,
             existingCount,
             source: input.kind,
             maxVideoBytes: input.maxUploadBytes,
