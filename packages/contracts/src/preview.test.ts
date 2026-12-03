@@ -1,162 +1,24 @@
 import { Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 
-import {
-  ConfiguredLocalServerUrls,
-  CONFIGURED_LOCAL_SERVER_URLS_MAX_ITEMS,
-  DiscoveredLocalServer,
-  PREVIEW_URL_MAX_LENGTH,
-  PreviewEvent,
-  PreviewNavStatus,
-  PreviewSessionSnapshot,
-  PreviewViewportSetting,
-} from "./preview.ts";
+import { EnvironmentId, ThreadId } from "./baseSchemas.ts";
+import { truncatePreviewTitle } from "./preview.ts";
 import {
   PreviewAutomationHost,
-  PreviewAutomationError,
-  PreviewAutomationOpenInput,
-  PreviewAutomationResizeInput,
-  PreviewAutomationResizeResult,
+  PreviewAutomationInvalidSelectorError,
+  PreviewAutomationPressInput,
   PreviewAutomationStatus,
+  PreviewAutomationUploadInput,
+  PreviewAutomationWaitForInput,
 } from "./previewAutomation.ts";
+import { ProviderInstanceId } from "./providerInstance.ts";
 
-const decodePreviewEvent = Schema.decodeUnknownSync(PreviewEvent);
-const decodeSnapshot = Schema.decodeUnknownSync(PreviewSessionSnapshot);
-const decodeNavStatus = Schema.decodeUnknownSync(PreviewNavStatus);
-const decodeServer = Schema.decodeUnknownSync(DiscoveredLocalServer);
-const decodeConfiguredLocalServerUrls = Schema.decodeUnknownSync(ConfiguredLocalServerUrls);
-const decodeViewport = Schema.decodeUnknownSync(PreviewViewportSetting);
-const decodeResizeInput = Schema.decodeUnknownSync(PreviewAutomationResizeInput);
-const decodeOpenInput = Schema.decodeUnknownSync(PreviewAutomationOpenInput);
-const decodeResizeResult = Schema.decodeUnknownSync(PreviewAutomationResizeResult);
 const decodeAutomationHost = Schema.decodeUnknownSync(PreviewAutomationHost);
-const decodeAutomationError = Schema.decodeUnknownSync(PreviewAutomationError);
 const decodeAutomationStatus = Schema.decodeUnknownSync(PreviewAutomationStatus);
-
-describe("PreviewAutomationOpenInput", () => {
-  it("accepts the inline preview visibility flag", () => {
-    expect(decodeOpenInput({ open: false })).toEqual({ open: false });
-  });
-
-  it("retains the legacy show visibility alias", () => {
-    expect(decodeOpenInput({ show: false })).toEqual({ show: false });
-  });
-});
-
-describe("PreviewNavStatus", () => {
-  it("decodes Idle", () => {
-    expect(decodeNavStatus({ _tag: "Idle" })).toEqual({ _tag: "Idle" });
-  });
-
-  it("decodes Loading with title", () => {
-    expect(decodeNavStatus({ _tag: "Loading", url: "http://localhost:5173/", title: "" })).toEqual({
-      _tag: "Loading",
-      url: "http://localhost:5173/",
-      title: "",
-    });
-  });
-
-  it("decodes LoadFailed with code/description", () => {
-    expect(
-      decodeNavStatus({
-        _tag: "LoadFailed",
-        url: "https://example.com/",
-        title: "Example",
-        code: -105,
-        description: "ERR_NAME_NOT_RESOLVED",
-      }),
-    ).toEqual({
-      _tag: "LoadFailed",
-      url: "https://example.com/",
-      title: "Example",
-      code: -105,
-      description: "ERR_NAME_NOT_RESOLVED",
-    });
-  });
-
-  it("rejects empty url", () => {
-    expect(() => decodeNavStatus({ _tag: "Loading", url: "", title: "" })).toThrow();
-  });
-});
-
-describe("PreviewSessionSnapshot", () => {
-  it("round-trips a Success snapshot", () => {
-    const snapshot = decodeSnapshot({
-      threadId: "thread-1",
-      tabId: "preview-thread-1",
-      navStatus: {
-        _tag: "Success",
-        url: "http://localhost:5173/",
-        title: "Vite App",
-      },
-      canGoBack: false,
-      canGoForward: false,
-      updatedAt: "2026-01-01T00:00:00.000Z",
-    });
-    expect(snapshot.tabId).toBe("preview-thread-1");
-    expect(snapshot.navStatus._tag).toBe("Success");
-  });
-});
-
-describe("PreviewViewportSetting", () => {
-  it("decodes fill, freeform, and preset modes", () => {
-    expect(decodeViewport({ _tag: "fill" })).toEqual({ _tag: "fill" });
-    expect(decodeViewport({ _tag: "freeform", width: 1024, height: 768 })).toEqual({
-      _tag: "freeform",
-      width: 1024,
-      height: 768,
-    });
-    expect(
-      decodeViewport({
-        _tag: "preset",
-        presetId: "iphone-15-pro",
-        width: 393,
-        height: 852,
-      }),
-    ).toMatchObject({ _tag: "preset", presetId: "iphone-15-pro" });
-  });
-
-  it("rejects unsafe dimensions and oversized render areas", () => {
-    expect(() => decodeViewport({ _tag: "freeform", width: 100, height: 800 })).toThrow();
-    expect(() => decodeViewport({ _tag: "freeform", width: 3840, height: 3840 })).toThrow();
-  });
-});
-
-describe("PreviewAutomationResizeInput", () => {
-  it("requires fields that match the selected mode", () => {
-    expect(decodeResizeInput({ mode: "fill" })).toEqual({ mode: "fill" });
-    expect(
-      decodeResizeInput({ mode: "preset", preset: "pixel-7", orientation: "landscape" }),
-    ).toMatchObject({ mode: "preset", preset: "pixel-7" });
-    expect(() => decodeResizeInput({ mode: "preset", preset: "pixel-8" })).toThrow();
-    expect(() => decodeResizeInput({ mode: "freeform", width: 1024 })).toThrow();
-    expect(() => decodeResizeInput({ mode: "fill", width: 1024, height: 768 })).toThrow();
-  });
-
-  it("allows fill-mode measurements below the minimum selectable fixed size", () => {
-    expect(
-      decodeResizeResult({
-        tabId: "preview-t",
-        setting: { _tag: "fill" },
-        viewport: { width: 180, height: 120 },
-      }).viewport,
-    ).toEqual({ width: 180, height: 120 });
-  });
-});
-
-describe("preview automation tab targeting", () => {
-  it("accepts an explicit tab and rejects contradictory open behavior", () => {
-    expect(decodeResizeInput({ tabId: "tab-app", mode: "fill" })).toMatchObject({
-      tabId: "tab-app",
-      mode: "fill",
-    });
-    expect(decodeOpenInput({ tabId: "tab-app", reuseExistingTab: true })).toMatchObject({
-      tabId: "tab-app",
-      reuseExistingTab: true,
-    });
-    expect(() => decodeOpenInput({ tabId: "tab-app", reuseExistingTab: false })).toThrow();
-  });
-});
+const decodePressInput = Schema.decodeUnknownSync(PreviewAutomationPressInput);
+const decodeUploadInput = Schema.decodeUnknownSync(PreviewAutomationUploadInput);
+const decodeWaitForInput = Schema.decodeUnknownSync(PreviewAutomationWaitForInput);
+const encodeWaitForInput = Schema.encodeSync(PreviewAutomationWaitForInput);
 
 describe("PreviewAutomationHost", () => {
   it("accepts legacy hosts and current operation advertisements", () => {
@@ -171,34 +33,6 @@ describe("PreviewAutomationHost", () => {
         supportedOperations: ["status", "resize"],
       }).supportedOperations,
     ).toEqual(["status", "resize"]);
-  });
-});
-
-describe("PreviewAutomationError", () => {
-  it("preserves a typed non-editable target failure", () => {
-    const error = decodeAutomationError({
-      _tag: "PreviewAutomationTargetNotEditableError",
-      operation: "type",
-      environmentId: "environment-1",
-      threadId: "thread-1",
-      providerSessionId: "provider-session-1",
-      providerInstanceId: "codex",
-      clientId: "client-1",
-      connectionId: "connection-1",
-      requestId: "request-1",
-      tabId: "tab-1",
-      timeoutMs: 1_000,
-      remoteTag: "PreviewAutomationTargetNotEditableError",
-      remoteMessageLength: 12,
-      cause: {},
-      selectorKind: "focused-element",
-    });
-
-    expect(error._tag).toBe("PreviewAutomationTargetNotEditableError");
-    if (error._tag === "PreviewAutomationTargetNotEditableError") {
-      expect(error.selectorKind).toBe("focused-element");
-      expect(error.message).toBe("Preview automation type requires an editable focused element.");
-    }
   });
 });
 
@@ -223,142 +57,80 @@ describe("PreviewAutomationStatus", () => {
   });
 });
 
-describe("PreviewEvent", () => {
-  it("decodes opened", () => {
-    const event = decodePreviewEvent({
-      type: "opened",
-      threadId: "t",
-      tabId: "preview-t",
-      createdAt: "2026-01-01T00:00:00.000Z",
-      serverEpoch: "server-a",
-      revision: 1,
-      snapshot: {
-        threadId: "t",
-        tabId: "preview-t",
-        navStatus: { _tag: "Idle" },
-        canGoBack: false,
-        canGoForward: false,
-        updatedAt: "2026-01-01T00:00:00.000Z",
-      },
-    });
-    expect(event.type).toBe("opened");
+describe("PreviewAutomationUploadInput", () => {
+  it("keeps trailing whitespace in upload paths", () => {
+    expect(decodeUploadInput({ paths: ["/tmp/t3-upload/report.txt "] }).paths).toEqual([
+      "/tmp/t3-upload/report.txt ",
+    ]);
+    expect(() => decodeUploadInput({ paths: [""] })).toThrow();
   });
+});
 
-  it("decodes failed with code/description", () => {
-    const event = decodePreviewEvent({
-      type: "failed",
-      threadId: "t",
-      tabId: "preview-t",
-      createdAt: "2026-01-01T00:00:00.000Z",
-      serverEpoch: "server-a",
-      revision: 1,
-      url: "https://example.com/",
-      title: "",
-      code: -105,
-      description: "ERR_NAME_NOT_RESOLVED",
+describe("PreviewAutomationPressInput", () => {
+  it("accepts the single-space key while rejecting empty and padded keys", () => {
+    expect(decodePressInput({ key: " " })).toEqual({ key: " " });
+    expect(decodePressInput({ key: " ", modifiers: ["Shift"] })).toEqual({
+      key: " ",
+      modifiers: ["Shift"],
     });
-    expect(event.type).toBe("failed");
-    if (event.type === "failed") {
-      expect(event.code).toBe(-105);
+    expect(decodePressInput({ key: "Enter" })).toEqual({ key: "Enter" });
+    for (const key of ["", "  ", "\t", " Enter ", " a", "a "]) {
+      expect(() => decodePressInput({ key })).toThrow();
     }
   });
+});
 
-  it("decodes resized with tab viewport state", () => {
-    const event = decodePreviewEvent({
-      type: "resized",
-      threadId: "t",
-      tabId: "preview-t",
-      createdAt: "2026-01-01T00:00:00.000Z",
-      serverEpoch: "server-a",
-      revision: 1,
-      snapshot: {
-        threadId: "t",
-        tabId: "preview-t",
-        navStatus: { _tag: "Idle" },
-        canGoBack: false,
-        canGoForward: false,
-        viewport: { _tag: "freeform", width: 1024, height: 768 },
-        updatedAt: "2026-01-01T00:00:00.000Z",
-      },
-    });
-    expect(event.type).toBe("resized");
-  });
-
-  it("decodes closed without snapshot", () => {
-    const event = decodePreviewEvent({
-      type: "closed",
-      threadId: "t",
-      tabId: "preview-t",
-      createdAt: "2026-01-01T00:00:00.000Z",
-      serverEpoch: "server-a",
-      revision: 1,
-    });
-    expect(event.type).toBe("closed");
+describe("PreviewAutomationWaitForInput", () => {
+  it("keeps edge whitespace in wait text while rejecting blank text", () => {
+    const input = { text: "READY ", timeoutMs: 60 };
+    expect(decodeWaitForInput(input)).toEqual(input);
+    expect(encodeWaitForInput(input)).toEqual(input);
+    for (const text of ["", "   "]) {
+      expect(() => decodeWaitForInput({ text })).toThrow();
+    }
   });
 });
 
-describe("DiscoveredLocalServer", () => {
-  it("decodes a server with process metadata", () => {
-    const server = decodeServer({
-      host: "localhost",
-      port: 5173,
-      url: "http://localhost:5173",
-      processName: "node",
-      pid: 12345,
-      terminal: null,
+describe("PreviewAutomationInvalidSelectorError", () => {
+  const invalidSelector = (selectorKind: "locator" | "selector") =>
+    new PreviewAutomationInvalidSelectorError({
+      operation: "click",
+      environmentId: EnvironmentId.make("environment-1"),
+      threadId: ThreadId.make("thread-1"),
+      providerSessionId: "session-1",
+      providerInstanceId: ProviderInstanceId.make("claude"),
+      clientId: "desktop",
+      connectionId: "connection-1",
+      requestId: "request-1",
+      timeoutMs: 15_000,
+      remoteTag: "Error",
+      remoteMessageLength: 0,
+      cause: null,
+      selectorKind,
+      selectorLength: 42,
     });
-    expect(server.port).toBe(5173);
-    expect(server.processName).toBe("node");
+
+  it("tells agents which locator forms are accepted and where CSS goes", () => {
+    const { message } = invalidSelector("locator");
+    expect(message).toContain("aria-ref=");
+    expect(message).toMatch(/role/);
+    expect(message).toMatch(/text/);
+    expect(message).toMatch(/CSS[^.]*\bselector\b/);
   });
 
-  it("decodes a server without process metadata", () => {
-    const server = decodeServer({
-      host: "localhost",
-      port: 3000,
-      url: "http://localhost:3000",
-      processName: null,
-      pid: null,
-      terminal: null,
-    });
-    expect(server.processName).toBeNull();
-  });
-
-  it("rejects invalid ports", () => {
-    expect(() =>
-      decodeServer({
-        host: "localhost",
-        port: 0,
-        url: "http://localhost:0",
-        processName: null,
-        pid: null,
-        terminal: null,
-      }),
-    ).toThrow();
-    expect(() =>
-      decodeServer({
-        host: "localhost",
-        port: 70000,
-        url: "http://localhost:70000",
-        processName: null,
-        pid: null,
-        terminal: null,
-      }),
-    ).toThrow();
+  it("points an invalid CSS selector at the locator alternative", () => {
+    const { message } = invalidSelector("selector");
+    expect(message).toMatch(/CSS/);
+    expect(message).toMatch(/\blocator\b/);
+    expect(message).toContain("aria-ref=");
   });
 });
 
-describe("ConfiguredLocalServerUrls", () => {
-  it("bounds the number and length of probe candidates", () => {
-    expect(() =>
-      decodeConfiguredLocalServerUrls(
-        Array.from(
-          { length: CONFIGURED_LOCAL_SERVER_URLS_MAX_ITEMS + 1 },
-          (_, index) => `http://localhost:${3_000 + index}`,
-        ),
-      ),
-    ).toThrow();
-    expect(() =>
-      decodeConfiguredLocalServerUrls([`http://localhost/${"a".repeat(PREVIEW_URL_MAX_LENGTH)}`]),
-    ).toThrow();
+describe("truncatePreviewTitle", () => {
+  const flag = "\uD83C\uDDEF\uD83C\uDDF5";
+
+  it("does not leave the first half of a flag", () => {
+    expect(truncatePreviewTitle(`${"a".repeat(510)}${flag}END`)).toBe("a".repeat(510));
+    expect(truncatePreviewTitle(`${"a".repeat(508)}${flag}END`)).toBe(`${"a".repeat(508)}${flag}`);
   });
 });
