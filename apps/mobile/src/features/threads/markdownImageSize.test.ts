@@ -1,62 +1,48 @@
-import { describe, expect, it } from "vite-plus/test";
+import { expect, it } from "vite-plus/test";
 
-import {
-  MARKDOWN_IMAGE_MAX_HEIGHT,
-  MARKDOWN_IMAGE_MAX_WIDTH,
-  resolveMarkdownImageDisplaySize,
-} from "./markdownImageSize";
+import { resolveSvgImageSize } from "./markdownImageSize";
 
-describe("resolveMarkdownImageDisplaySize", () => {
-  it("keeps small images at their intrinsic size", () => {
-    expect(
-      resolveMarkdownImageDisplaySize({
-        sourceWidth: 96,
-        sourceHeight: 96,
-        availableWidth: 332,
-      }),
-    ).toEqual({ width: 96, height: 96 });
+it("reads SVG pixel lengths written in exponent notation", () => {
+  expect(resolveSvgImageSize({ width: "2e2px", height: "5E1", viewBox: "0 0 100 100" })).toEqual({
+    width: 200,
+    height: 50,
   });
+});
 
-  it("fits wide images to the available chat width", () => {
-    expect(
-      resolveMarkdownImageDisplaySize({
-        sourceWidth: 960,
-        sourceHeight: 540,
-        availableWidth: 332,
-      }),
-    ).toEqual({ width: 332, height: 186.75 });
+it("derives the missing SVG dimension from the viewBox aspect ratio", () => {
+  expect(resolveSvgImageSize({ width: "48", viewBox: "0 0 24 24" })).toEqual({
+    width: 48,
+    height: 48,
   });
-
-  it("caps wide images at 480 points on larger screens", () => {
-    expect(
-      resolveMarkdownImageDisplaySize({
-        sourceWidth: 960,
-        sourceHeight: 540,
-        availableWidth: 900,
-      }),
-    ).toEqual({ width: MARKDOWN_IMAGE_MAX_WIDTH, height: 270 });
+  expect(resolveSvgImageSize({ height: "100", viewBox: "0 0 200 50" })).toEqual({
+    width: 400,
+    height: 100,
   });
+});
 
-  it("caps tall images by height without changing their aspect ratio", () => {
-    expect(
-      resolveMarkdownImageDisplaySize({
-        sourceWidth: 400,
-        sourceHeight: 800,
-        availableWidth: 332,
-      }),
-    ).toEqual({ width: 240, height: MARKDOWN_IMAGE_MAX_HEIGHT });
+it("reads SVG pixel lengths with a leading plus or decimal point", () => {
+  expect(resolveSvgImageSize({ width: "+200px", height: "80px", viewBox: "0 0 100 100" })).toEqual({
+    width: 200,
+    height: 80,
   });
+  expect(resolveSvgImageSize({ width: ".5e2px", height: "80px", viewBox: "0 0 100 100" })).toEqual({
+    width: 50,
+    height: 80,
+  });
+});
 
-  it("rejects dimensions that cannot produce a stable layout", () => {
-    expect(
-      resolveMarkdownImageDisplaySize({ sourceWidth: 0, sourceHeight: 100, availableWidth: 332 }),
-    ).toBeNull();
-    expect(
-      resolveMarkdownImageDisplaySize({
-        sourceWidth: 100,
-        sourceHeight: Number.NaN,
-        availableWidth: 332,
-      }),
-    ).toBeNull();
+it("converts SVG absolute length units to pixels", () => {
+  expect(resolveSvgImageSize({ width: "2in", height: "72pt" })).toEqual({ width: 192, height: 96 });
+  expect(resolveSvgImageSize({ width: "2.54cm", height: "3pc" })).toEqual({
+    width: 96,
+    height: 48,
+  });
+  expect(resolveSvgImageSize({ width: "25.4MM", height: "101.6Q" })).toEqual({
+    width: 96,
+    height: 96,
+  });
+  expect(resolveSvgImageSize({ width: "10em", height: "50%", viewBox: "0 0 200 100" })).toEqual({
+    width: 200,
+    height: 100,
   });
 });
