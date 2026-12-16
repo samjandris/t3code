@@ -31,6 +31,7 @@ import * as DesktopState from "./DesktopState.ts";
 import * as DesktopWebLinks from "./DesktopWebLinks.ts";
 
 declare const __T3CODE_BUILD_CLERK_PUBLISHABLE_KEY__: string | undefined;
+declare const __T3CODE_BUILD_CLERK_PASSKEYS_ENABLED__: boolean | undefined;
 
 export class DesktopClerkBridgeInitializationError extends Schema.TaggedError<DesktopClerkBridgeInitializationError>()(
   "DesktopClerkBridgeInitializationError",
@@ -107,11 +108,16 @@ const decodeLaunchInstanceMetadata = Schema.decodeUnknownOption(
   }),
 );
 
+const desktopClerkPasskeysEnabled =
+  typeof __T3CODE_BUILD_CLERK_PASSKEYS_ENABLED__ === "undefined"
+    ? true
+    : __T3CODE_BUILD_CLERK_PASSKEYS_ENABLED__;
+
 function createDesktopClerkBridge(tokenDirectory: string, isDevelopment: boolean) {
   return createClerkBridge({
     storage: storage({ path: tokenDirectory }),
     manageSingleInstanceLock: false,
-    passkeys: true,
+    passkeys: desktopClerkPasskeysEnabled,
     renderer: {
       scheme: ElectronProtocol.getDesktopScheme(isDevelopment),
       host: ElectronProtocol.DESKTOP_HOST,
