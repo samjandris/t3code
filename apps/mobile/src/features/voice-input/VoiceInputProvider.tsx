@@ -93,7 +93,7 @@ const dictationEnabledAtom = Atom.make((get) => {
   if (!AsyncResult.isSuccess(preferences) || preferences.value.dictationEnabled === false)
     return false;
   const destination = get(voiceGrantAtom)?.destination;
-  if (!destination) return true;
+  if (!destination || destination.kind === "chatgpt") return true;
   if (destination.kind === "cloud") {
     const keysAtom = cloudVoiceKeysAtom(destination.environmentId);
     const keys = get(keysAtom);
@@ -177,6 +177,10 @@ export const voiceInputAtom = Atom.make((get) => {
       return transcriber === "checking" ? null : transcriber;
     },
     requestPermission: permission.requestPermission,
+    postProcess: (transcript, { draft, signal }) =>
+      registry
+        .get(voiceRouteAtom)
+        ?.postProcess?.({ transcript, surroundingText: draft.text, signal }) ?? null,
     configureRecording: async () => {
       const token = acquireAudioSession("recording");
       audioToken = token;

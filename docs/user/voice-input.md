@@ -22,6 +22,8 @@ These destinations apply to dictation. With **Raw audio**, the WAV can upload to
   - **Cloud providers (OpenAI, Grok Voice Transcribe, OpenRouter, ElevenLabs)**: Configure an API key (or [secret reference](./secrets.md)) on an environment to forward recordings to that provider. For OpenRouter you can choose **Sign in with OpenRouter** instead of pasting a key. Dictation starts on a default OpenRouter model; each user can pick another from its live STT catalog in **Settings → Voice**, and T3 Code requests zero data retention.
 - **Mobile (iOS and Android)**: Transcribes on-device by default (iOS 26+ or Android 12+ with compatible Google speech services; first use may download a speech model, then works offline). To transcribe on a paired environment or cloud provider instead, configure **Settings → Voice → Transcribe on**. Keep T3 Code open while dictating on Android.
 
+On the fork's mobile app, choose **ChatGPT** under **Settings → Voice → Transcribe on** and confirm. Open **ChatGPT account** on that page to sign in. ChatGPT receives the recording and a short excerpt of your draft for cleanup. If cleanup fails, the app inserts the raw transcript. An existing sign-in is used on upgrade when no other destination has been saved.
+
 ## Where settings live
 
 To hide the microphone and disable the shortcut, open **Settings → Voice**. On web and desktop, set **Transcribe with** to **Off** and turn off **Raw audio**. If you leave **Raw audio** on, you can still record for supported models. On mobile, turning off **Enable dictation** disables both modes. Read aloud stays available.

@@ -83,6 +83,7 @@ export function useComposerAttachmentActions(props: {
     const insertion = captureComposerDraftInsertion(key);
     await withDraftOperation(key, async (signal) => {
       const result = await pickComposerMedia({
+        ownerKey: key,
         existingCount: countComposerDraftAttachmentsAfterSelection(key, insertion),
         source,
         maxVideoBytes: capabilities?.fileAttachments?.maxUploadBytes,
@@ -109,6 +110,7 @@ export function useComposerAttachmentActions(props: {
     const insertion = captureComposerDraftInsertion(key);
     await withDraftOperation(key, async (signal) => {
       const result = await pickComposerFiles({
+        ownerKey: key,
         existingCount: countComposerDraftAttachmentsAfterSelection(key, insertion),
         maxBytes,
         resizeImages: await loadResizeImageAttachments(),
@@ -164,6 +166,7 @@ export function useComposerAttachmentActions(props: {
           throw new Error(m(msg("This server does not support file attachments.")));
         }
         const attachment = await createComposerFileAttachment({
+          ownerKey: key,
           uri: file.uri,
           name: file.name,
           mimeType: file.mimeType || "application/octet-stream",
