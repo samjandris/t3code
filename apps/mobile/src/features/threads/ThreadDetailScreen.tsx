@@ -1186,11 +1186,11 @@ function ThreadDetailBody(
         )) ||
     (props.historyControls?.hasMoreHistory === true &&
       props.selectedThread.latestUserMessageAt !== null);
-  const composerOverlapHeight =
-    composerHeight ??
+  const collapsedComposerHeight =
     COMPOSER_COLLAPSED_CHROME +
-      (!isProviderSubagent && (deviceType === "pad" || hasSidebarTabBar) ? 14 : 0) +
-      composerBottomInset;
+    (!isProviderSubagent && (deviceType === "pad" || hasSidebarTabBar) ? 14 : 0) +
+    composerBottomInset;
+  const composerOverlapHeight = composerHeight ?? collapsedComposerHeight;
   // The last collapse toggle; it only applies to the request it was made on.
   const [userInputToggle, setUserInputToggle] = useState<{
     readonly requestId: RuntimeRequestId;
@@ -1301,10 +1301,12 @@ function ThreadDetailBody(
     "worklet";
     const overlay = measure(composerOverlayRef);
     if (overlay === null) return;
-    const row = measure(composerRowRef);
-    contentInsetEndAdjustment.set(
-      overlay.height + (row === null ? 0 : composerRowHeight.get() - row.height),
-    );
+    // On mount or reattachment the row can be laid out before its animated height arrives.
+    // Until both heights are available the overlay already includes the entire editor.
+    const height = composerRowHeight.get();
+    const row = height > 0 ? measure(composerRowRef) : null;
+    const correction = row && row.height > 0 ? height - row.height : 0;
+    contentInsetEndAdjustment.set(overlay.height + correction);
   };
   useAnimatedReaction(
     () => composerRowHeight.get(),
@@ -1411,11 +1413,13 @@ function ThreadDetailBody(
   const userInputCoverageApplies = Platform.OS === "ios" && activeUserInputRequestId !== null;
   const questionStatusSpace = useAnimatedStyle(() => ({ height: floatingControlCoverage.value }));
   const combinedContentInsetEndAdjustment = useSharedValue(estimatedOverlayHeight);
+  const minimumOverlayHeight =
+    composerSlotHidden || isProviderSubagent ? 0 : collapsedComposerHeight;
   useAnimatedReaction(
     () =>
       questionInFlow
         ? 0
-        : contentInsetEndAdjustment.value +
+        : Math.max(minimumOverlayHeight, contentInsetEndAdjustment.value) +
           // The feed's last row keeps a gap above the composer; the status row grows from it.
           Math.max(FEED_END_GAP, floatingControlCoverage.value) +
           (userInputCoverageApplies
@@ -1424,7 +1428,7 @@ function ThreadDetailBody(
     (value) => {
       combinedContentInsetEndAdjustment.set(value);
     },
-    [questionInFlow, userInputCoverageApplies],
+    [questionInFlow, userInputCoverageApplies, minimumOverlayHeight],
   );
   const composerPopoverLift = useDerivedValue(() =>
     withTiming(
