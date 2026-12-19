@@ -12,6 +12,20 @@ implementation. If upstream ships an equivalent feature, prefer upstream and rem
 - Keep fork bundle IDs, signing, EAS ownership, and public T3 Connect configuration intact.
 - Verify both existing-thread and new-task composers when changing shared composer behavior.
 
+## Temporary fix for thread scrolling
+
+On iOS, swiping to the end could briefly reveal the last row before it bounced back behind the
+composer. During mount or reattachment, the native editor can already occupy space while its
+animated height is still zero. The fork keeps the full measured overlay in that case and reserves
+at least the collapsed height for a visible standard composer. To reproduce the race in a simulator,
+hold the animated row height at zero while the native editor is visible.
+
+On rebase, test upstream alone even if the patch applies cleanly. Reopen a long thread while a
+reply is streaming, scroll to the end and release. Repeat after sending a multiline message and
+dismissing the keyboard. The last row and its actions should stay fully visible above the composer
+after scrolling settles. If upstream keeps the row reachable through that layout change, drop
+both guards and this note, even if upstream solves it elsewhere.
+
 ## App identity and hosted services
 
 | Setting            | Fork decision                          |
@@ -166,6 +180,7 @@ configuration back to upstream values.
 | Area                       | Primary paths                                                                         | Intent to preserve                                                             |
 | -------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
 | App identity and signing   | `apps/mobile/app.config.ts`, `apps/mobile/eas.json`, mobile config plugins            | Fork IDs, team, owner, capabilities, public hosted config                      |
+| Thread scrolling           | `apps/mobile/src/features/threads/ThreadDetailScreen.tsx`                             | [Retire the temporary fix](#temporary-fix-for-thread-scrolling) when covered   |
 | Attachments                | `apps/mobile/src/lib/composerImages.ts` and its callers                               | Compatible conversion and bounded on-device compression                        |
 | Dictation auth and service | `apps/mobile/src/features/dictation/`                                                 | Device-code auth, secure token storage, direct transcription, cleanup fallback |
 | Dictation integration      | `apps/mobile/src/features/voice-input/VoiceInputProvider.tsx`, `voiceInputSession.ts` | Select ChatGPT through upstream Voice settings; preserve saved choices         |
