@@ -8,15 +8,12 @@ import {
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 
-import { formatComposerContextReference } from "./composerContextReferences.ts";
+import {
+  formatComposerContextReference,
+  sanitizeComposerContextLabel,
+} from "./composerContextReferences.ts";
 
-/**
- * Upgrades a message written before inline context references: trailing
- * `<terminal_context>`, `<element_context>` and `<preview_annotation>` blocks, inline or
- * trailing `<review_comment>` blocks, and U+FFFC terminal placeholders. Produces canonical
- * reference links plus records so old messages render and copy through the new path.
- * Event history is never rewritten; this runs in memory on read.
- */
+/** Converts in memory on read; never rewrites event history. */
 
 export interface UpgradedLegacyContext {
   text: string;
@@ -24,13 +21,16 @@ export interface UpgradedLegacyContext {
 }
 
 const PLACEHOLDER = "￼";
-const TRAILING_TERMINAL = /\n*<terminal_context>\n([\s\S]*?)\n<\/terminal_context>\s*$/;
-const TRAILING_ELEMENT = /\n*<element_context>\n([\s\S]*?)\n<\/element_context>\s*$/;
+const TRAILING_TERMINAL =
+  /\n*<terminal_context>\n((?:(?!\n<\/terminal_context>)[\s\S])*)\n<\/terminal_context>\s*$/;
+const TRAILING_ELEMENT =
+  /\n*<element_context>\n((?:(?!\n<\/element_context>)[\s\S])*)\n<\/element_context>\s*$/;
 const TRAILING_PREVIEW =
   /\n*<preview_annotation>\n((?:(?!\n<\/preview_annotation>)[\s\S])*)\n<\/preview_annotation>\s*$/;
 const REVIEW_OR_CONTEXT_BLOCK =
-  /<review_comment\b([^>]*)>|^<(terminal_context|element_context|preview_annotation)>\n[\s\S]*?\n<\/\2>/gm;
-const REVIEW_ATTRIBUTE = /([a-zA-Z][a-zA-Z0-9_-]*)="([^"]*)"/g;
+  /<review_comment\b([^<>]*)>|^<(terminal_context|element_context|preview_annotation)>\n[\s\S]*?\n<\/\2>/gm;
+// The value is optional so a name without one is consumed whole, not retried at each letter.
+const REVIEW_ATTRIBUTE = /([a-zA-Z][a-zA-Z0-9_-]*)(?:="([^"]*)")?/g;
 const REVIEW_FENCE = /(`{3,})([^\s`]*)[^\n]*\n([\s\S]*?)\n\1/g;
 const REVIEW_TOKEN = "\uE000";
 const LEGACY_MARKERS =
@@ -68,7 +68,6 @@ function parseEntries(block: string): ParsedEntry[] | null {
   return entries;
 }
 
-/** The inline label the old send path wrote for a terminal excerpt: `@terminal-1:509-514`. */
 function inlineTerminalLabel(record: TerminalContextRecord): string {
   const slug = record.terminalLabel.trim().toLowerCase().replace(/\s+/g, "-");
   const range =
@@ -159,10 +158,7 @@ function elementRecord(entry: ParsedEntry, index: number): ElementContextRecord 
 
 function previewRecord(body: string, index: number): PreviewAnnotationContextRecord | null {
   const lines = body.split("\n");
-  // A legacy comment was written verbatim, so it can run over several lines and hold blank
-  // lines and markup of its own. Its value is every line up to the next field or the block that
-  // follows it — anything else is text the author typed, and dropping it loses instructions the
-  // chip that replaces this block cannot show.
+  // Preserve multiline comments, including blank lines and markup, until the next field or context block.
   const FIELD_PREFIXES = ["Preview annotation:", "Id: ", "Page: ", "Comment: ", "Targets: "];
   const BLOCK_DELIMITER =
     /^<\/?(?:terminal_context|element_context|preview_annotation|review_comment)\b/;
@@ -205,7 +201,7 @@ function previewRecord(body: string, index: number): PreviewAnnotationContextRec
       elements.push(details);
     }
   }
-  return {
+  const record = {
     version: 1,
     contextId: legacyId("preview-annotation", index),
     kind: "preview-annotation",
@@ -217,7 +213,9 @@ function previewRecord(body: string, index: number): PreviewAnnotationContextRec
     targetSummary: read("Targets: "),
     styleChanges,
     ...(elements.length > 0 ? { elements } : {}),
-  };
+  } satisfies PreviewAnnotationContextRecord;
+  const hasFields = page || record.annotationId || record.comment || record.targetSummary;
+  return hasFields || styleChanges.length > 0 || elements.length > 0 ? record : null;
 }
 
 function unescapeAttribute(value: string): string {
@@ -235,10 +233,10 @@ function reviewRecord(
 ): ReviewCommentContextRecord | null {
   const attributes: Record<string, string> = {};
   for (const match of rawAttributes.matchAll(REVIEW_ATTRIBUTE)) {
-    attributes[match[1]!] = unescapeAttribute(match[2] ?? "");
+    if (match[2] !== undefined) attributes[match[1]!] = unescapeAttribute(match[2]);
   }
-  const filePath = attributes.filePath?.trim();
-  const sectionId = attributes.sectionId?.trim();
+  const filePath = attributes.filePath;
+  const sectionId = attributes.sectionId;
   const startIndex = attributes.startIndex;
   const endIndex = attributes.endIndex;
   if (!filePath || !sectionId || !/^\d+$/.test(startIndex ?? "") || !/^\d+$/.test(endIndex ?? "")) {
@@ -252,7 +250,7 @@ function reviewRecord(
     version: 1,
     contextId: legacyId("review-comment", index),
     kind: "review-comment",
-    label: `${basename} ${rangeLabel}`,
+    label: sanitizeComposerContextLabel(`${basename} ${rangeLabel}`, "review-comment"),
     sectionId,
     sectionTitle: attributes.sectionTitle?.trim() || "Review",
     filePath,
@@ -277,14 +275,19 @@ function stripTrailing(
 /** Review source can contain literal closing tags inside its dynamically sized code fence. */
 function replaceReviewBlocks(
   text: string,
-  replace: (whole: string, attributes: string, body: string) => string,
+  replace: (whole: string, attributes: string, body: string, start: number) => string,
 ): string {
   const parts: string[] = [];
   const openings = new RegExp(REVIEW_OR_CONTEXT_BLOCK);
+  const lastClose = text.lastIndexOf("</review_comment>");
   let consumed = 0;
   for (let opening = openings.exec(text); opening; opening = openings.exec(text)) {
     // Other context blocks own their payload, including any review-shaped source text.
     if (opening[2]) continue;
+    // Nothing past the last close can be a block, so unfinished tags are never validated.
+    if (openings.lastIndex > lastClose) break;
+    // A tag that could never upgrade is prose; pairing it with a close would swallow a later block.
+    if (!isReviewCommentContextRecord(reviewRecord(opening[1]!, "", 0))) continue;
     const bodyStart = openings.lastIndex;
     const boundaries = /^(`{3,})([^\n]*)$|<\/review_comment>/gm;
     boundaries.lastIndex = bodyStart;
@@ -301,6 +304,7 @@ function replaceReviewBlocks(
             text.slice(opening.index, consumed),
             opening[1]!,
             text.slice(bodyStart, boundary.index),
+            opening.index,
           ),
         );
         openings.lastIndex = consumed;
@@ -311,6 +315,17 @@ function replaceReviewBlocks(
   }
   parts.push(text.slice(consumed));
   return parts.join("");
+}
+
+/** Spans of closed legacy `<review_comment>` blocks with valid opening attributes, in text order. */
+export function legacyReviewCommentSpans(text: string): Array<{ start: number; end: number }> {
+  const spans: Array<{ start: number; end: number }> = [];
+  if (!text.includes("</review_comment>")) return spans;
+  replaceReviewBlocks(text, (whole, _attributes, _body, start) => {
+    spans.push({ start, end: start + whole.length });
+    return whole;
+  });
+  return spans;
 }
 
 export function upgradeLegacyContextMessage(text: string): UpgradedLegacyContext {
@@ -327,20 +342,14 @@ export function upgradeLegacyContextMessage(text: string): UpgradedLegacyContext
   const reviewTokenPattern = new RegExp(`${reviewToken}(\\d+)${reviewToken}`, "g");
   const trailingReviewTokenPattern = new RegExp(`(?:\\s*${reviewToken}\\d+${reviewToken})+\\s*$`);
 
-  // Review blocks become tokens in place first so they neither hide the trailing blocks
-  // behind them nor lose their position. Unparseable blocks stay as text.
   let rest = replaceReviewBlocks(text, (whole, attributes, rawBody) => {
     const record = reviewRecord(attributes, rawBody, reviews.length + 1);
-    // Keep the original prose if converting it would produce a record the wire drops.
     if (!record || !isReviewCommentContextRecord(record)) return whole;
     reviews.push(record);
     return `${reviewToken}${reviews.length - 1}${reviewToken}`;
   });
 
-  // Blocks were appended in send order (terminal, element, preview, review), so they peel
-  // off the end in reverse. Each peel exposes the next block as trailing.
-  // Peel reviews only when they hide another trailing context block. A review at the end
-  // of ordinary prose can still be inline; keep its original spacing and line breaks.
+  // Peel appended blocks in reverse send order. Peel reviews only to expose context blocks, preserving inline prose spacing.
   const trailingReviewTokens: number[] = [];
   const tokens = trailingReviewTokenPattern.exec(rest);
   if (tokens && tokens[0].length > 0) {
@@ -402,23 +411,24 @@ export function upgradeLegacyContextMessage(text: string): UpgradedLegacyContext
     formatComposerContextReference(reviews[Number(index)]!),
   );
 
-  // Placeholders bind to terminal entries in order, like the old materialize step did.
   let placeholderIndex = 0;
   body = body.replace(new RegExp(PLACEHOLDER, "g"), () => {
     const record = terminals[placeholderIndex];
     placeholderIndex += 1;
     return record ? formatComposerContextReference(record) : "";
   });
-  // Sent messages carry the materialized `@terminal-1:509-514` label instead of the
-  // placeholder; each such label becomes the chip in place.
+
   const placedTerminals = new Set(terminals.slice(0, placeholderIndex));
   for (const record of terminals) {
     if (placedTerminals.has(record)) continue;
     const label = inlineTerminalLabel(record);
     let at = body.indexOf(label);
+    // Alternation instead of a character class: on Electron 44's V8 (15.2) a class
+    // directly before `$` with the `u` flag never matches a code point outside the
+    // BMP, so `𐐀@build:7` would become a chip.
     while (
       at !== -1 &&
-      (/[\p{L}\p{N}\p{M}_@.-]$/u.test(body.slice(0, at)) ||
+      (/(?:\p{L}|\p{N}|\p{M}|[_@.-])$/u.test(body.slice(0, at)) ||
         /^(?:[\p{L}\p{N}\p{M}_-]|[.@]+[\p{L}\p{N}\p{M}_-])/u.test(body.slice(at + label.length)))
     ) {
       at = body.indexOf(label, at + 1);
