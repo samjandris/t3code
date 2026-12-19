@@ -12,9 +12,11 @@ const step = workflow.match(
 assert.ok(step, "Could not find the relay state workflow step");
 const script = step[1].replace(/^          /gm, "");
 const config = {
-  clientTracingUrl: "https://example.invalid/traces",
-  clientTracingDataset: "fixture-dataset",
-  clientTracingToken: { __redacted__: "fixture-token" },
+  input: {
+    clientTracingUrl: "https://example.invalid/traces",
+    clientTracingDataset: "fixture-dataset",
+    clientTracingToken: "fixture-token",
+  },
 };
 const json = JSON.stringify(config, null, 2);
 
@@ -66,11 +68,16 @@ for (const [name, stdout, exitCode] of [
   ["failed CLI even with valid JSON", json, 1],
   ["missing JSON", "Refreshing credentials...", 0],
   ["malformed JSON", "{not JSON", 0],
-  ["missing token", JSON.stringify({ ...config, clientTracingToken: null }, null, 2), 0],
+  [
+    "missing token",
+    JSON.stringify({ input: { ...config.input, clientTracingToken: null } }, null, 2),
+    0,
+  ],
 ]) {
-  test(`rejects ${name} without writing config`, () => {
+  test(`continues without tracing for ${name}`, () => {
     const result = runStep(stdout, exitCode);
-    assert.notEqual(result.status, 0);
-    assert.equal(result.envFile, undefined);
+    assert.equal(result.status, 0);
+    assert.equal(result.envFile, "");
+    assert.match(result.stdout, /continuing without relay client tracing config/);
   });
 }
