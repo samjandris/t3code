@@ -33,6 +33,10 @@ folder onto the composer or choose **Folder…** from the attach button to add i
 path. Nothing is uploaded, so there is no size limit; the agent reads the folder
 in place.
 
+On mobile, videos over the attachment limit are compressed before being attached.
+You can watch progress or cancel without changing the original video. If the
+compressed copy is still too large, trim the video and attach it again.
+
 See [images and videos](#images-and-videos-in-messages) for previewing and saving media.
 
 ## Send while the agent is working
